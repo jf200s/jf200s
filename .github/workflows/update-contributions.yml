@@ -1,0 +1,47 @@
+name: Update contribution graph
+
+on:
+  schedule:
+    # 03:17 UTC daily — off the hour to avoid the scheduler's busiest window.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  # Required: this workflow commits the regenerated SVGs back to the repo.
+  # Note that declaring any permission sets every undeclared one to `none`.
+  contents: write
+
+concurrency:
+  group: contribution-graph
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate SVGs
+        env:
+          # GITHUB_TOKEN has no `repo` scope, so the calendar contains public
+          # contributions only. Run generate.py locally with a `repo`-scoped
+          # token if you want private activity included.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_USER: jf200s
+        run: python generate.py
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- contributions.svg contributions-dark.svg; then
+            echo "No change in contribution data."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add contributions.svg contributions-dark.svg
+          git commit -m "chore: update contribution graph"
+          git push
